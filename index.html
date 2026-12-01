@@ -1,0 +1,1574 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IRQ Defender: Smart Home Voice Assistant — Kelompok 3 OAK</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #060913;
+            color: #e2e8f0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+
+        /* Arcade Button Press & Glow Effects */
+        .arcade-btn {
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.6);
+        }
+        .arcade-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+        }
+
+        @keyframes pulseEmergency {
+            0%, 100% { box-shadow: 0 0 12px rgba(244, 63, 94, 0.5), 0 4px 0 rgba(136, 19, 55, 0.9); }
+            50% { box-shadow: 0 0 28px rgba(244, 63, 94, 1), 0 4px 0 rgba(136, 19, 55, 0.9); }
+        }
+        .btn-irq0-alert {
+            animation: pulseEmergency 0.75s infinite;
+        }
+
+        @keyframes dmaReadyGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(16, 185, 129, 0.6); }
+            50% { box-shadow: 0 0 32px rgba(52, 211, 153, 1); }
+        }
+        .dma-ready {
+            animation: dmaReadyGlow 0.9s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-[#060913] to-black">
+
+    <!-- ==================== HEADER / COMMAND BAR ==================== -->
+    <header class="bg-slate-950/90 backdrop-blur-md border-b border-cyan-500/20 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <!-- Logo & Judul -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-lg shadow-cyan-500/30 border border-cyan-300/30">
+                    <span class="text-xl">🛡️</span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 rounded-full">Kelompok 3 • OAK</span>
+                        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 rounded-full">SDG 3: Aksesibilitas Lansia</span>
+                    </div>
+                    <h1 class="text-sm sm:text-lg font-black text-white tracking-tight">
+                        IRQ DEFENDER: <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">Smart Home Voice Assistant</span>
+                    </h1>
+                </div>
+            </div>
+
+            <!-- HUD Arcade Atas -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Wave Badge -->
+                <div class="hidden md:flex flex-col items-end px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
+                    <span class="text-[9px] font-mono uppercase text-slate-400">Gelombang Sistem</span>
+                    <span id="hud-wave" class="text-xs font-mono font-bold text-amber-400">WAVE 1: Pagi Tenang</span>
+                </div>
+
+                <!-- Timer -->
+                <div class="px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-center min-w-[74px]">
+                    <span class="text-[9px] font-mono uppercase text-slate-400 block">Waktu</span>
+                    <span id="hud-timer" class="text-sm sm:text-base font-mono font-extrabold text-white">60s</span>
+                </div>
+
+                <!-- Score & Combo -->
+                <div class="px-3 py-1 rounded-xl bg-slate-900 border border-cyan-500/30 text-center min-w-[95px]">
+                    <div class="flex items-center justify-center gap-1">
+                        <span class="text-[9px] font-mono uppercase text-slate-400">Skor</span>
+                        <span id="hud-combo" class="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-mono text-[10px] font-extrabold">x1</span>
+                    </div>
+                    <span id="hud-score" class="text-sm sm:text-base font-mono font-extrabold text-cyan-400">0</span>
+                </div>
+
+                <!-- Audio Mute/Unmute -->
+                <button onclick="toggleAudio()" id="btn-audio" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 transition text-sm" title="Mute / Unmute Sound">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN ARENA (CANVAS + ARCADE CONTROLS) ==================== -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 flex flex-col gap-3">
+
+        <!-- BARIS ATAS: HEALTH BAR SISTEM, DMA POWER-UP & STATUS MESSAGE -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center bg-slate-900/90 border border-slate-800 rounded-2xl p-3 shadow-lg">
+            <!-- System Stability / Health -->
+            <div class="lg:col-span-4 flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-base shrink-0">❤️</div>
+                <div class="w-full">
+                    <div class="flex justify-between text-xs font-mono mb-1">
+                        <span class="text-slate-300 font-bold">Stabilitas Audio & CPU</span>
+                        <span id="hud-health-text" class="text-emerald-400 font-extrabold">100%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                        <div id="hud-health-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-200" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Event / Educational Ticker -->
+            <div class="lg:col-span-5 bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2 flex items-center gap-2.5 min-h-[44px]">
+                <span id="ticker-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-cyan-500/20 text-cyan-300 shrink-0">READY</span>
+                <p id="ticker-text" class="text-xs text-slate-200 truncate">
+                    Tekan <strong>MULAI GAME</strong> atau tombol <strong>[1–4]</strong> untuk mengeksekusi ISR!
+                </p>
+            </div>
+
+            <!-- DMA Power-Up Charge & Button -->
+            <div class="lg:col-span-3 flex items-center gap-2">
+                <div class="flex-grow">
+                    <div class="flex justify-between text-[10px] font-mono mb-1">
+                        <span class="text-emerald-300 font-bold">⚡ DMA SHIELD</span>
+                        <span id="dma-pct-text" class="text-slate-400">0%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                        <div id="dma-charge-bar" class="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-200" style="width: 0%"></div>
+                    </div>
+                </div>
+                <button onclick="activateDMA()" id="btn-dma" disabled class="px-3 py-2 rounded-xl bg-slate-800 text-slate-500 font-mono font-extrabold text-[11px] border border-slate-700 transition shrink-0">
+                    [SPACE] DMA
+                </button>
+            </div>
+        </div>
+
+        <!-- ARENA CANVAS 2D REAL-TIME -->
+        <div class="relative w-full rounded-2xl overflow-hidden border-2 border-slate-800 bg-slate-950 shadow-2xl">
+            <canvas id="gameCanvas" class="w-full block h-[340px] sm:h-[400px] lg:h-[430px]"></canvas>
+
+            <!-- OVERLAY START SCREEN (Muncul sebelum game dimulai) -->
+            <div id="overlay-start" class="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center z-20">
+                <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 mb-3">
+                    SIMULASI INTERAKTIF MANAJEMEN I/O & INTERUPSI
+                </span>
+                <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight max-w-2xl">
+                    Lindungi Asisten Suara Rumah Pintar dari <span class="text-rose-400">Priority Inversion</span>!
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-300 max-w-xl mt-2.5 leading-relaxed">
+                    Anda adalah <strong>Interrupt Controller (APIC)</strong>. Layani sinyal interupsi sesuai prioritas tertinggi (<strong>IRQ 0 Darurat Lansia</strong> &gt; <strong>IRQ 1 Suara</strong> &gt; <strong>IRQ 2 Suhu</strong> &gt; <strong>IRQ 3 Cloud</strong>) sebelum Audio Buffer meluap!
+                </p>
+
+                <div class="flex flex-wrap items-center justify-center gap-3 mt-6">
+                    <button onclick="startGame('arcade')" class="arcade-btn px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-sm sm:text-base flex items-center gap-2">
+                        <span>🎮 MULAI ARCADE CHALLENGE (60s)</span>
+                    </button>
+                    <button onclick="startGame('demo')" class="arcade-btn px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 font-bold text-xs sm:text-sm flex items-center gap-2">
+                        <span>🎓 Mode Demo Presentasi (Bebas Waktu)</span>
+                    </button>
+                </div>
+                <p class="text-[11px] font-mono text-slate-400 mt-4">
+                    Kontrol Cepat: Klik tombol di bawah atau tekan Keyboard <span class="text-white font-bold">[1] [2] [3] [4]</span> & <span class="text-emerald-400 font-bold">[SPACE]</span> untuk DMA
+                </p>
+            </div>
+        </div>
+
+        <!-- PANEL TOMBOL EKSEKUSI ISR (4 TOMBOL ARCADE INTERAKTIF) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <!-- TOMBOL [1] IRQ 0: DARURAT LANSIA -->
+            <button onclick="triggerUserInterrupt(0)" id="btn-irq-0" class="arcade-btn relative p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b from-rose-900/80 to-rose-950 border-2 border-rose-500/60 hover:border-rose-400 text-left flex flex-col justify-between group">
+                <div class="flex items-center justify-between w-full">
+                    <span class="px-2 py-0.5 rounded bg-rose-500 text-white font-mono text-[11px] font-black">[1] IRQ 0 • KRITIS</span>
+                    <span id="badge-count-0" class="px-2 py-0.5 rounded-full bg-slate-950 text-rose-300 font-mono text-xs font-bold border border-rose-500/40">0 Antre</span>
+                </div>
+                <div class="mt-2">
+                    <div class="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5">
+                        <span>🆘</span> Darurat Lansia
+                    </div>
+                    <p class="text-[11px] text-rose-200/80 truncate mt-0.5">Prioritas 0 • Nested IRQ</p>
+                </div>
+                <!-- Mini Buffer Fill Indicator -->
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-2">
+                    <div id="btn-bar-0" class="h-full bg-rose-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </button>
+
+            <!-- TOMBOL [2] IRQ 1: PERINTAH SUARA -->
+            <button onclick="triggerUserInterrupt(1)" id="btn-irq-1" class="arcade-btn relative p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b from-amber-900/70 to-amber-950 border-2 border-amber-500/50 hover:border-amber-400 text-left flex flex-col justify-between">
+                <div class="flex items-center justify-between w-full">
+                    <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-mono text-[11px] font-black">[2] IRQ 1 • TINGGI</span>
+                    <span id="badge-count-1" class="px-2 py-0.5 rounded-full bg-slate-950 text-amber-300 font-mono text-xs font-bold border border-amber-500/40">0 Antre</span>
+                </div>
+                <div class="mt-2">
+                    <div class="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5">
+                        <span>🎙️</span> Perintah Suara
+                    </div>
+                    <p class="text-[11px] text-amber-200/80 truncate mt-0.5">Prioritas 1 • Wake-Word</p>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-2">
+                    <div id="btn-bar-1" class="h-full bg-amber-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </button>
+
+            <!-- TOMBOL [3] IRQ 2: SENSOR SUHU / AC -->
+            <button onclick="triggerUserInterrupt(2)" id="btn-irq-2" class="arcade-btn relative p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b from-cyan-900/70 to-cyan-950 border-2 border-cyan-500/50 hover:border-cyan-400 text-left flex flex-col justify-between">
+                <div class="flex items-center justify-between w-full">
+                    <span class="px-2 py-0.5 rounded bg-cyan-500 text-slate-950 font-mono text-[11px] font-black">[3] IRQ 2 • SEDANG</span>
+                    <span id="badge-count-2" class="px-2 py-0.5 rounded-full bg-slate-950 text-cyan-300 font-mono text-xs font-bold border border-cyan-500/40">0 Antre</span>
+                </div>
+                <div class="mt-2">
+                    <div class="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5">
+                        <span>🌡️</span> Sensor Suhu & AC
+                    </div>
+                    <p class="text-[11px] text-cyan-200/80 truncate mt-0.5">Prioritas 2 • IoT HVAC</p>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-2">
+                    <div id="btn-bar-2" class="h-full bg-cyan-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </button>
+
+            <!-- TOMBOL [4] IRQ 3: CLOUD SYNC -->
+            <button onclick="triggerUserInterrupt(3)" id="btn-irq-3" class="arcade-btn relative p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b from-purple-900/70 to-purple-950 border-2 border-purple-500/50 hover:border-purple-400 text-left flex flex-col justify-between">
+                <div class="flex items-center justify-between w-full">
+                    <span class="px-2 py-0.5 rounded bg-purple-500 text-white font-mono text-[11px] font-black">[4] IRQ 3 • RENDAH</span>
+                    <span id="badge-count-3" class="px-2 py-0.5 rounded-full bg-slate-950 text-purple-300 font-mono text-xs font-bold border border-purple-500/40">0 Antre</span>
+                </div>
+                <div class="mt-2">
+                    <div class="text-sm sm:text-base font-extrabold text-white flex items-center gap-1.5">
+                        <span>☁️</span> Cloud Log Sync
+                    </div>
+                    <p class="text-[11px] text-purple-200/80 truncate mt-0.5">Prioritas 3 • Background</p>
+                </div>
+                <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-2">
+                    <div id="btn-bar-3" class="h-full bg-purple-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </button>
+        </section>
+
+        <!-- BAR KONTROL PRESENTASI DOSEN (DEMO MODE & BENCHMARK) -->
+        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-mono font-bold uppercase text-slate-400">Kontrol Presentasi:</span>
+                <button onclick="startGame('arcade')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white border border-slate-700 transition">
+                    🔄 Reset Arcade (60s)
+                </button>
+                <button onclick="startGame('demo')" id="btn-mode-demo" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 border border-cyan-500/30 transition">
+                    🎓 Mode Demo Bebas
+                </button>
+                <button onclick="manualInject(0)" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-bold transition">
+                    + Simulasi Panggilan Lansia (IRQ 0)
+                </button>
+                <button onclick="manualInject(1)" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition">
+                    + Simulasi Perintah Suara (IRQ 1)
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="openPollingModal()" class="px-3.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 text-xs font-bold transition">
+                    ⚖️ Demo Polling vs Interrupt
+                </button>
+                <button onclick="finishAndShowAnalytics()" class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-500/20 transition">
+                    📊 Selesai & Lihat Analitik
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== MODAL 1: DASHBOARD ANALITIK AKHIR PERMAINAN ==================== -->
+    <div id="modal-analytics" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-4xl w-full p-5 sm:p-7 shadow-2xl my-auto space-y-5">
+            <!-- Header & Grade Badge -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                <div>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                        EVALUASI ARSITEKTUR I/O — KELOMPOK 3
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-black text-white mt-1">Dashboard Analitik Performa CPU</h2>
+                    <p class="text-xs sm:text-sm text-slate-400">Analisis kuantitatif penanganan sinyal interupsi Asisten Suara Pintar.</p>
+                </div>
+
+                <div class="flex items-center gap-3 bg-slate-950 border border-slate-800 px-4 py-2.5 rounded-2xl">
+                    <div class="text-right">
+                        <span class="text-[10px] font-mono uppercase text-slate-400 block">Peringkat Sistem</span>
+                        <span id="final-score-label" class="text-sm font-mono font-bold text-white">Skor: 0</span>
+                    </div>
+                    <div id="final-grade-badge" class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-black text-2xl flex items-center justify-center shadow-lg">
+                        S
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Navigasi Modal (Metrik Performa vs Penjelasan OAK) -->
+            <div class="flex gap-2 border-b border-slate-800 pb-2">
+                <button onclick="switchAnalyticsTab('metrics')" id="tab-btn-metrics" class="px-4 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs sm:text-sm transition">
+                    📊 Metrik Kinerja Hardware
+                </button>
+                <button onclick="switchAnalyticsTab('theory')" id="tab-btn-theory" class="px-4 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white font-bold text-xs sm:text-sm transition">
+                    📘 Penjelasan Teknis OAK (Pertemuan 9–15)
+                </button>
+            </div>
+
+            <!-- KONTEN TAB 1: METRIK ANALITIK -->
+            <div id="tab-content-metrics" class="space-y-4">
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                        <span class="text-xs text-slate-400">Average Interrupt Latency</span>
+                        <p id="m-latency" class="text-2xl font-mono font-black text-cyan-400 mt-1">0.0 ms</p>
+                        <span class="text-[11px] text-slate-500">Waktu tunggu sinyal hingga ISR</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                        <span class="text-xs text-slate-400">System Throughput</span>
+                        <p id="m-throughput" class="text-2xl font-mono font-black text-emerald-400 mt-1">0.00 IRQ/s</p>
+                        <span id="m-total-isr" class="text-[11px] text-slate-500">0 interupsi terselesaikan</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                        <span class="text-xs text-slate-400">Speedup Factor vs Polling</span>
+                        <p id="m-speedup" class="text-2xl font-mono font-black text-amber-400 mt-1">1.0x</p>
+                        <span class="text-[11px] text-slate-500">Dibanding Busy-Waiting I/O</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                        <span class="text-xs text-slate-400">CPU Utilization Efficiency</span>
+                        <p id="m-cpu-eff" class="text-2xl font-mono font-black text-indigo-400 mt-1">94%</p>
+                        <span class="text-[11px] text-slate-500">Siklus produktif tanpa polling</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                        <span class="text-xs text-slate-400">Nested IRQ & Priority Control</span>
+                        <p id="m-nested" class="text-xl font-mono font-black text-purple-400 mt-1">0 Nested</p>
+                        <span id="m-inversion" class="text-[11px] text-slate-500">0 Priority Inversion terjadi</span>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5">
+                        <span class="text-xs text-slate-400">Kepatuhan SDG 3 (Darurat Lansia)</span>
+                        <p id="m-sdg3" class="text-xl font-mono font-black text-emerald-400 mt-1">BERHASIL</p>
+                        <span id="m-sdg3-detail" class="text-[11px] text-slate-500">0/0 panggilan darurat aman</span>
+                    </div>
+                </div>
+
+                <!-- Kesimpulan Otomatis -->
+                <div class="bg-cyan-950/30 border border-cyan-500/30 rounded-2xl p-4">
+                    <h4 class="text-xs font-mono font-bold uppercase text-cyan-300 mb-1">Kesimpulan Analisis Arsitektur:</h4>
+                    <p id="m-conclusion" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+                </div>
+            </div>
+
+            <!-- KONTEN TAB 2: PENJELASAN TEKNIS OAK (SIAP BACA SAAT PRESENTASI) -->
+            <div id="tab-content-theory" class="hidden space-y-3 text-xs sm:text-sm text-slate-300 max-h-[55vh] overflow-y-auto pr-1">
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+                    <h4 class="font-bold text-cyan-400 mb-1.5">1. Alur Siklus Interupsi Perangkat Keras (Interrupt Cycle)</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-xs">
+                        <div class="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                            <span class="text-cyan-400 font-bold">1. Interrupt Request (INTR):</span> Mikrofon <em>always-on</em> mendeteksi suara dan mengirim sinyal ke pin INTR pada APIC.
+                        </div>
+                        <div class="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                            <span class="text-amber-400 font-bold">2. Interrupt Acknowledge (INTA):</span> CPU menyelesaikan instruksi saat ini lalu mengirim sinyal INTA.
+                        </div>
+                        <div class="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                            <span class="text-purple-400 font-bold">3. Context Save (PUSH Stack):</span> Nilai <em>Program Counter (PC)</em> & Register disimpan ke Hardware Stack.
+                        </div>
+                        <div class="p-2.5 bg-slate-900 rounded-xl border border-slate-800">
+                            <span class="text-emerald-400 font-bold">4. IVT Lookup & ISR → IRET:</span> CPU melompat ke alamat <em>Interrupt Vector Table</em>, menjalankan ISR, lalu <em>POP</em> Stack (IRET).
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+                    <h4 class="font-bold text-rose-400 mb-1">2. Mengapa Nested Interrupt & Priority Arbitration Penting untuk SDG 3?</h4>
+                    <p class="leading-relaxed">
+                        Pada rumah pintar untuk lansia, panggilan darurat (<strong>IRQ 0</strong>) tidak boleh menunggu sinkronisasi cloud (<strong>IRQ 3</strong>) selesai. Dengan <em>Priority Interrupt Controller</em> dan mekanisme <strong>Nested Interrupt</strong>, ISR prioritas rendah otomatis ditunda (di-<em>push</em> ke Stack) agar CPU segera mengeksekusi penyelamatan darurat dalam hitungan milidetik.
+                    </p>
+                </div>
+
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+                    <h4 class="font-bold text-emerald-400 mb-1">3. Peran DMA (Direct Memory Access) pada Audio Streaming</h4>
+                    <p class="leading-relaxed">
+                        Untuk transfer data sensor rutin dan log berukuran besar (IRQ 2 & IRQ 3), modul <strong>DMA Controller</strong> memindahkan data langsung antara buffer I/O dan Memori Utama (RAM) tanpa membebani siklus ALU CPU, sehingga CPU tetap responsif terhadap perintah suara pengguna.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="flex flex-wrap justify-end gap-3 pt-2 border-t border-slate-800">
+                <button onclick="closeModal('modal-analytics')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold">
+                    Tutup
+                </button>
+                <button onclick="closeModal('modal-analytics'); startGame('arcade');" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 text-xs sm:text-sm font-black shadow-lg">
+                    🔄 Main Lagi (Arcade 60s)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: DEMO PERBANDINGAN POLLING VS INTERRUPT ==================== -->
+    <div id="modal-polling" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <span class="text-[10px] font-mono font-bold uppercase text-indigo-400">Komparasi Arsitektur Sistem I/O</span>
+                    <h3 class="text-lg sm:text-xl font-black text-white">Programmed I/O (Polling) vs Interrupt-Driven I/O</h3>
+                </div>
+                <button onclick="closeModal('modal-polling')" class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Polling Card -->
+                <div class="bg-slate-950 border border-rose-500/40 rounded-2xl p-4 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <span class="font-extrabold text-rose-400 text-sm">❌ Programmed I/O (Polling)</span>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300">Busy-Waiting</span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        CPU terus-menerus melakukan <em>looping</em> mengecek status register mikrofon setiap milidetik meski ruangan hening. Akibatnya daya boros dan tugas lain terhambat.
+                    </p>
+                    <div class="space-y-2 text-xs font-mono">
+                        <div>
+                            <div class="flex justify-between mb-1"><span>Siklus CPU Terbuang:</span><span class="text-rose-400 font-bold">78.5%</span></div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full"><div class="bg-rose-500 h-full rounded-full" style="width: 78.5%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1"><span>Latency Darurat Lansia:</span><span class="text-amber-400 font-bold">44.2 ms</span></div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full"><div class="bg-amber-500 h-full rounded-full" style="width: 82%"></div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interrupt-Driven Card -->
+                <div class="bg-slate-950 border border-emerald-500/40 rounded-2xl p-4 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <span class="font-extrabold text-emerald-400 text-sm">✅ Interrupt-Driven I/O</span>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Event-Driven</span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        CPU menjalankan aplikasi secara efisien. Chip DSP mikrofon hanya mengirim sinyal <strong>IRQ</strong> saat mendeteksi <em>Wake-Word</em> atau suara darurat.
+                    </p>
+                    <div class="space-y-2 text-xs font-mono">
+                        <div>
+                            <div class="flex justify-between mb-1"><span>Efisiensi Siklus CPU:</span><span class="text-emerald-400 font-bold">94.8%</span></div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full"><div class="bg-emerald-500 h-full rounded-full" style="width: 94.8%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1"><span>Latency Darurat Lansia:</span><span class="text-cyan-400 font-bold">3.1 ms (14x Cepat)</span></div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full"><div class="bg-cyan-400 h-full rounded-full" style="width: 12%"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end">
+                <button onclick="closeModal('modal-polling')" class="px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs sm:text-sm">
+                    Kembali ke Arena Simulasi
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT: ARCADE ENGINE, CANVAS 2D & WEB AUDIO ==================== -->
+    <script>
+        /**
+         * KONFIGURASI 4 LEVEL INTERUPSI PERANGKAT KERAS
+         * Prioritas 0 (tertinggi) hingga 3 (terendah)
+         */
+        const IRQ_CONFIG = [
+            {
+                level: 0,
+                code: "IRQ 0",
+                title: "Darurat Lansia",
+                isr: "ISR_Emergency_Alert()",
+                vector: "0x08",
+                color: "#f43f5e", // Rose 500
+                glow: "rgba(244, 63, 94, 0.7)",
+                bubbles: ['"Tolong, saya jatuh!"', '"Nyalakan alarm!"', '"Panggil bantuan!"'],
+                execDuration: 1.6,   // detik eksekusi di CPU
+                maxBufferTime: 6.5,  // detik sebelum overflow
+                baseScore: 300
+            },
+            {
+                level: 1,
+                code: "IRQ 1",
+                title: "Perintah Suara",
+                isr: "ISR_WakeWord_Voice()",
+                vector: "0x09",
+                color: "#f59e0b", // Amber 500
+                glow: "rgba(245, 158, 11, 0.6)",
+                bubbles: ['"Halo Asisten, lampu!"', '"Waktunya minum obat"', '"Buka tirai kamar"'],
+                execDuration: 1.3,
+                maxBufferTime: 8.5,
+                baseScore: 180
+            },
+            {
+                level: 2,
+                code: "IRQ 2",
+                title: "Sensor Suhu & AC",
+                isr: "ISR_HVAC_Thermal()",
+                vector: "0x0A",
+                color: "#06b6d4", // Cyan 500
+                glow: "rgba(6, 182, 212, 0.6)",
+                bubbles: ['"Suhu 30°C → AC ON"', '"Kelembaban tinggi"'],
+                execDuration: 1.1,
+                maxBufferTime: 11.0,
+                baseScore: 120
+            },
+            {
+                level: 3,
+                code: "IRQ 3",
+                title: "Cloud Log Sync",
+                isr: "ISR_Cloud_Sync()",
+                vector: "0x0B",
+                color: "#a855f7", // Purple 500
+                glow: "rgba(168, 85, 247, 0.6)",
+                bubbles: ['"Sync log kesehatan"', '"Update OTA paket"'],
+                execDuration: 1.0,
+                maxBufferTime: 14.0,
+                baseScore: 80
+            }
+        ];
+
+        // ==================== WEB AUDIO API (RETRO ARCADE SYNTH) ====================
+        class ArcadeSoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playTone(freq, type, duration, vol = 0.12, slideFreq = null) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+                }
+
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + duration);
+            }
+
+            sfxSpawn(level) {
+                if (level === 0) {
+                    // Sirine darurat singkat 2 nada
+                    this.playTone(880, 'sawtooth', 0.14, 0.14, 620);
+                    setTimeout(() => this.playTone(980, 'sawtooth', 0.16, 0.14, 700), 130);
+                } else if (level === 1) {
+                    // Wake-word chime
+                    this.playTone(587.33, 'sine', 0.12, 0.12);
+                    setTimeout(() => this.playTone(880, 'sine', 0.18, 0.12), 90);
+                } else {
+                    // Blip sensor
+                    this.playTone(440, 'triangle', 0.08, 0.08);
+                }
+            }
+
+            sfxExecute(combo, isNested) {
+                const base = 360 + Math.min(combo, 6) * 65;
+                if (isNested) {
+                    this.playTone(520, 'square', 0.1, 0.12, 1040);
+                } else {
+                    this.playTone(base, 'square', 0.11, 0.1, base * 1.4);
+                }
+            }
+
+            sfxComplete() {
+                this.playTone(660, 'sine', 0.09, 0.1, 990);
+            }
+
+            sfxDMA() {
+                this.playTone(300, 'sawtooth', 0.35, 0.15, 1200);
+            }
+
+            sfxError() {
+                this.playTone(190, 'sawtooth', 0.25, 0.16, 95);
+            }
+        }
+
+        const sfx = new ArcadeSoundEngine();
+
+        function toggleAudio() {
+            sfx.muted = !sfx.muted;
+            document.getElementById('btn-audio').textContent = sfx.muted ? '🔇' : '🔊';
+        }
+
+        // ==================== STATE GAME & ENGINE ====================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let game = {
+            active: false,
+            mode: 'arcade', // 'arcade' (60s) atau 'demo' (bebas waktu)
+            timeLeft: 60,
+            elapsed: 0,
+            score: 0,
+            combo: 1,
+            maxCombo: 1,
+            health: 100,
+            dmaCharge: 0,
+            dmaActiveTimer: 0, // > 0 saat perisai DMA aktif menyedot IRQ 2 & 3
+            spawnTimer: 1.2,
+            nextId: 1,
+            // Entitas Visual & Logika
+            packets: [],       // Paket sinyal yang sedang meluncur di Bus menuju APIC
+            queue: [],         // Sinyal IRQ yang sudah tiba di antrian FIFO APIC
+            activeISR: null,   // ISR yang sedang dieksekusi di CPU Core
+            stack: [],         // Hardware Stack (Context Save saat Nested Interrupt)
+            particles: [],     // Efek ledakan partikel arcade
+            floatingTexts: [], // Teks melayang (+300!, NESTED IRQ!, dll)
+            shakeTimer: 0,
+            activeBubble: { text: "Menunggu perintah suara...", color: "#94a3b8", timer: 0 },
+            pcRegister: 0x0040A0,
+            // Metrik Analitik
+            totalHandled: 0,
+            nestedCount: 0,
+            priorityErrors: 0,
+            bufferOverflows: 0,
+            emergencyTotal: 0,
+            emergencySaved: 0,
+            latencies: []
+        };
+
+        let lastTimestamp = 0;
+
+        // Resize Canvas Responsif (High DPI Support)
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // ==================== KONTROL MULAI & DEMO ====================
+        function startGame(mode = 'arcade') {
+            sfx.init();
+            document.getElementById('overlay-start').classList.add('hidden');
+
+            game = {
+                active: true,
+                mode: mode,
+                timeLeft: mode === 'arcade' ? 60 : 999,
+                elapsed: 0,
+                score: 0,
+                combo: 1,
+                maxCombo: 1,
+                health: 100,
+                dmaCharge: mode === 'demo' ? 100 : 0,
+                dmaActiveTimer: 0,
+                spawnTimer: 1.0,
+                nextId: 1,
+                packets: [],
+                queue: [],
+                activeISR: null,
+                stack: [],
+                particles: [],
+                floatingTexts: [],
+                shakeTimer: 0,
+                activeBubble: { text: "Mikrofon Always-On siap!", color: "#38bdf8", timer: 4 },
+                pcRegister: 0x0040A0,
+                totalHandled: 0,
+                nestedCount: 0,
+                priorityErrors: 0,
+                bufferOverflows: 0,
+                emergencyTotal: 0,
+                emergencySaved: 0,
+                latencies: []
+            };
+
+            setTicker(
+                mode === 'arcade' ? "ARCADE START" : "DEMO PRESENTASI",
+                mode === 'arcade'
+                    ? "Bertahan 60 detik! Tekan [1-4] sesuai prioritas tertinggi (IRQ 0 paling penting)!"
+                    : "Mode Bebas Waktu aktif. Gunakan tombol di bawah untuk mensimulasikan skenario ke dosen.",
+                "info"
+            );
+
+            // Munculkan 1 sinyal pembuka
+            spawnInterruptPacket(1);
+            updateDOMHud();
+        }
+
+        function manualInject(level) {
+            if (!game.active) startGame('demo');
+            spawnInterruptPacket(level, true);
+        }
+
+        function setTicker(badge, text, type = 'info') {
+            const badgeEl = document.getElementById('ticker-badge');
+            const textEl = document.getElementById('ticker-text');
+            badgeEl.textContent = badge;
+            textEl.innerHTML = text;
+
+            if (type === 'error') {
+                badgeEl.className = "px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-rose-500/30 text-rose-300 shrink-0";
+            } else if (type === 'success') {
+                badgeEl.className = "px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-emerald-500/30 text-emerald-300 shrink-0";
+            } else if (type === 'warning') {
+                badgeEl.className = "px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-amber-500/30 text-amber-300 shrink-0";
+            } else {
+                badgeEl.className = "px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-cyan-500/20 text-cyan-300 shrink-0";
+            }
+        }
+
+        // ==================== SPAWN & PERGERAKAN SINYAL IRQ ====================
+        function spawnInterruptPacket(level, isManual = false) {
+            const cfg = IRQ_CONFIG[level];
+            const phrase = cfg.bubbles[Math.floor(Math.random() * cfg.bubbles.length)];
+
+            if (level === 0) {
+                game.emergencyTotal++;
+                game.shakeTimer = 0.35;
+            }
+
+            // Update balon ucapan Nenek / Smart Home di sisi kiri canvas
+            game.activeBubble = {
+                text: phrase,
+                color: cfg.color,
+                timer: 3.5
+            };
+
+            // Paket meluncur dari sisi kiri (Smart Home x=0.18) menuju tengah (APIC x=0.50)
+            game.packets.push({
+                id: game.nextId++,
+                level: level,
+                cfg: cfg,
+                phrase: phrase,
+                progress: 0, // 0.0 -> 1.0 sepanjang bus
+                speed: level === 0 ? 1.6 : 1.25
+            });
+
+            sfx.sfxSpawn(level);
+
+            if (isManual && level === 0) {
+                setTicker("INTR DARURAT!", `Panggilan Lansia <strong>${phrase}</strong> masuk ke Bus! Tekan <strong>[1] IRQ 0</strong> sekarang!`, "error");
+            }
+        }
+
+        // ==================== AKSI PEMAIN: EKSEKUSI ISR & DMA ====================
+        function triggerUserInterrupt(level) {
+            if (!game.active) return;
+
+            // Cari IRQ dengan level yang dipilih di dalam antrian APIC (atau paket yang hampir sampai > 0.7)
+            let qIdx = game.queue.findIndex(item => item.level === level);
+            if (qIdx === -1) {
+                // Toleransi responsif: jika paket sudah meluncur > 75% di bus, langsung tangkap!
+                const pIdx = game.packets.findIndex(p => p.level === level && p.progress >= 0.75);
+                if (pIdx !== -1) {
+                    const pkt = game.packets.splice(pIdx, 1)[0];
+                    game.queue.push({
+                        id: pkt.id,
+                        level: pkt.level,
+                        cfg: pkt.cfg,
+                        phrase: pkt.phrase,
+                        waitTime: 0.05,
+                        remainingExec: pkt.cfg.execDuration
+                    });
+                    qIdx = game.queue.length - 1;
+                } else {
+                    return; // Tidak ada sinyal level tersebut
+                }
+            }
+
+            // Cek apakah ada sinyal dengan PRIORITAS LEBIH TINGGI (angka level lebih kecil) di antrian!
+            const higherExists = game.queue.some(item => item.level < level);
+            if (higherExists) {
+                const topIrq = [...game.queue].sort((a, b) => a.level - b.level)[0];
+                game.priorityErrors++;
+                game.combo = 1;
+                game.score = Math.max(0, game.score - 100);
+                game.shakeTimer = 0.3;
+                sfx.sfxError();
+
+                addFloatingText(canvas.clientWidth * 0.5, canvas.clientHeight * 0.35, "PRIORITY INVERSION! -100", "#f43f5e", 16);
+                setTicker(
+                    "PRIORITY INVERSION!",
+                    `Salah urutan! Layani <strong>${topIrq.cfg.code} (${topIrq.cfg.title})</strong> dulu sebelum ${IRQ_CONFIG[level].code}!`,
+                    "error"
+                );
+                updateDOMHud();
+                return;
+            }
+
+            const target = game.queue[qIdx];
+            let isNested = false;
+
+            // Cek kondisi CPU Core saat ini
+            if (game.activeISR) {
+                if (game.activeISR.level <= level) {
+                    // CPU sedang mengerjakan prioritas lebih tinggi/sama
+                    setTicker("CPU SIBUK", `Tunggu <strong>${game.activeISR.cfg.isr}</strong> selesai sebelum melayani ${target.cfg.code}.`, "warning");
+                    return;
+                } else {
+                    // NESTED INTERRUPT! Push ISR lama ke Hardware Stack
+                    isNested = true;
+                    game.nestedCount++;
+                    game.stack.push({
+                        ...game.activeISR,
+                        savedPC: `0x${game.pcRegister.toString(16).toUpperCase()}`
+                    });
+                    addFloatingText(canvas.clientWidth * 0.8, canvas.clientHeight * 0.32, "NESTED IRQ! CONTEXT SAVE!", "#c084fc", 15);
+                    setTicker(
+                        "NESTED INTERRUPT!",
+                        `<strong>${target.cfg.code}</strong> menyela <strong>${game.activeISR.cfg.code}</strong>! State lama di-PUSH ke Hardware Stack.`,
+                        "success"
+                    );
+                }
+            } else {
+                // Push Main Loop Context ke Stack
+                game.stack.push({
+                    isMain: true,
+                    title: "Main_Idle_Loop",
+                    savedPC: `0x${game.pcRegister.toString(16).toUpperCase()}`
+                });
+                setTicker(
+                    "ISR EXECUTING",
+                    `CPU melompat ke vektor <strong>${target.cfg.vector}</strong> menjalankan <strong>${target.cfg.isr}</strong>.`,
+                    "info"
+                );
+            }
+
+            // Pindahkan dari antrian APIC ke CPU Core
+            game.queue.splice(qIdx, 1);
+            game.activeISR = target;
+            game.latencies.push(target.waitTime * 1000);
+
+            // Naikkan Combo & DMA Charge
+            game.combo = Math.min(5, game.combo + 1);
+            game.maxCombo = Math.max(game.maxCombo, game.combo);
+            game.dmaCharge = Math.min(100, game.dmaCharge + (isNested ? 30 : 18));
+
+            sfx.sfxExecute(game.combo, isNested);
+            spawnParticles(canvas.clientWidth * 0.52, canvas.clientHeight * 0.5, target.cfg.color, 14);
+            updateDOMHud();
+        }
+
+        function activateDMA() {
+            if (!game.active || game.dmaCharge < 100) return;
+
+            game.dmaCharge = 0;
+            game.dmaActiveTimer = 8.0; // 8 detik perisai DMA aktif
+            sfx.sfxDMA();
+
+            // Langsung sedot semua IRQ 2 & IRQ 3 yang ada di antrian tanpa membebani CPU!
+            let swept = 0;
+            game.queue = game.queue.filter(item => {
+                if (item.level >= 2) {
+                    swept++;
+                    game.totalHandled++;
+                    game.score += item.cfg.baseScore * game.combo;
+                    return false;
+                }
+                return true;
+            });
+
+            spawnParticles(canvas.clientWidth * 0.65, canvas.clientHeight * 0.5, "#10b981", 28);
+            addFloatingText(canvas.clientWidth * 0.65, canvas.clientHeight * 0.3, `DMA SHIELD AKTIF! (+${swept} AUTO-TRANSFER)`, "#34d399", 17);
+            setTicker("DMA CONTROLLER AKTIF (8s)", "Transfer data Sensor & Cloud langsung ke RAM tanpa membebani CPU Core!", "success");
+            updateDOMHud();
+        }
+
+        // Keyboard Shortcuts: [1], [2], [3], [4], [SPACE]
+        window.addEventListener('keydown', (e) => {
+            if (!game.active) return;
+            if (e.key === '1') triggerUserInterrupt(0);
+            else if (e.key === '2') triggerUserInterrupt(1);
+            else if (e.key === '3') triggerUserInterrupt(2);
+            else if (e.key === '4') triggerUserInterrupt(3);
+            else if (e.code === 'Space') {
+                e.preventDefault();
+                activateDMA();
+            }
+        });
+
+        // ==================== UPDATE LOOP SIMULASI ====================
+        function updateGame(dt) {
+            if (!game.active) return;
+
+            game.elapsed += dt;
+            game.pcRegister = (game.pcRegister + 4) & 0xFFFFFF;
+
+            if (game.shakeTimer > 0) game.shakeTimer = Math.max(0, game.shakeTimer - dt);
+            if (game.activeBubble.timer > 0) game.activeBubble.timer = Math.max(0, game.activeBubble.timer - dt);
+
+            // Timer Mode Arcade 60 detik
+            if (game.mode === 'arcade') {
+                game.timeLeft = Math.max(0, 60 - game.elapsed);
+                if (game.timeLeft <= 0) {
+                    finishAndShowAnalytics();
+                    return;
+                }
+            }
+
+            // Update Wave & Spawn Otomatis (khusus mode Arcade)
+            if (game.mode === 'arcade') {
+                game.spawnTimer -= dt;
+                if (game.spawnTimer <= 0) {
+                    // Gelombang 1 (0-20s), Gelombang 2 (20-40s), Gelombang 3 (40-60s)
+                    let interval = 2.6;
+                    let weights = [0.15, 0.40, 0.25, 0.20]; // Wave 1
+                    if (game.elapsed >= 40) {
+                        interval = 1.65;
+                        weights = [0.30, 0.35, 0.20, 0.15]; // Wave 3: Badai Darurat
+                    } else if (game.elapsed >= 20) {
+                        interval = 2.1;
+                        weights = [0.22, 0.38, 0.22, 0.18]; // Wave 2: Aktivitas Sibuk
+                    }
+
+                    const r = Math.random();
+                    let lvl = 0;
+                    if (r < weights[0]) lvl = 0;
+                    else if (r < weights[0] + weights[1]) lvl = 1;
+                    else if (r < weights[0] + weights[1] + weights[2]) lvl = 2;
+                    else lvl = 3;
+
+                    spawnInterruptPacket(lvl);
+                    game.spawnTimer = interval + Math.random() * 0.5;
+                }
+            }
+
+            // Update DMA Shield Timer
+            if (game.dmaActiveTimer > 0) {
+                game.dmaActiveTimer = Math.max(0, game.dmaActiveTimer - dt);
+            }
+
+            // 1. Update Paket Sinyal yang Meluncur di Data/Control Bus
+            for (let i = game.packets.length - 1; i >= 0; i--) {
+                const p = game.packets[i];
+                p.progress += p.speed * dt;
+
+                if (p.progress >= 1.0) {
+                    game.packets.splice(i, 1);
+
+                    // Jika DMA aktif & level 2/3, otomatis ditangani DMA Controller!
+                    if (game.dmaActiveTimer > 0 && p.level >= 2) {
+                        game.totalHandled++;
+                        game.score += p.cfg.baseScore * game.combo;
+                        spawnParticles(canvas.clientWidth * 0.65, canvas.clientHeight * 0.55, "#10b981", 10);
+                        addFloatingText(canvas.clientWidth * 0.65, canvas.clientHeight * 0.45, `DMA +${p.cfg.baseScore * game.combo}`, "#34d399", 13);
+                    } else {
+                        // Masuk ke antrian FIFO APIC
+                        game.queue.push({
+                            id: p.id,
+                            level: p.level,
+                            cfg: p.cfg,
+                            phrase: p.phrase,
+                            waitTime: 0,
+                            remainingExec: p.cfg.execDuration
+                        });
+                    }
+                }
+            }
+
+            // 2. Update Antrian FIFO di APIC & Cek Buffer Overflow
+            for (let i = game.queue.length - 1; i >= 0; i--) {
+                const q = game.queue[i];
+                q.waitTime += dt;
+
+                if (q.waitTime >= q.cfg.maxBufferTime) {
+                    // BUFFER OVERFLOW!
+                    game.queue.splice(i, 1);
+                    game.bufferOverflows++;
+                    game.combo = 1;
+                    game.health = Math.max(0, game.health - (q.level === 0 ? 25 : 12));
+                    game.shakeTimer = 0.45;
+                    sfx.sfxError();
+
+                    addFloatingText(canvas.clientWidth * 0.5, canvas.clientHeight * 0.45, "BUFFER OVERFLOW!", "#f43f5e", 17);
+                    setTicker(
+                        "BUFFER OVERFLOW!",
+                        `Sinyal <strong>${q.cfg.code} (${q.cfg.title})</strong> terlambat direspons sehingga FIFO Audio Buffer meluap!`,
+                        "error"
+                    );
+
+                    if (game.health <= 0 && game.mode === 'arcade') {
+                        finishAndShowAnalytics();
+                        return;
+                    }
+                }
+            }
+
+            // 3. Update Eksekusi ISR di CPU Core
+            if (game.activeISR) {
+                game.activeISR.remainingExec -= dt;
+                if (game.activeISR.remainingExec <= 0) {
+                    const done = game.activeISR;
+                    game.totalHandled++;
+                    if (done.level === 0) game.emergencySaved++;
+
+                    const earned = done.cfg.baseScore * game.combo;
+                    game.score += earned;
+                    sfx.sfxComplete();
+
+                    spawnParticles(canvas.clientWidth * 0.82, canvas.clientHeight * 0.45, done.cfg.color, 18);
+                    addFloatingText(canvas.clientWidth * 0.82, canvas.clientHeight * 0.35, `+${earned} (x${game.combo})`, "#34d399", 16);
+
+                    // Pop Hardware Stack (Context Restore / IRET)
+                    const prev = game.stack.pop();
+                    if (prev && !prev.isMain) {
+                        game.activeISR = prev;
+                        setTicker("IRET: CONTEXT RESTORE", `Melanjutkan <strong>${prev.cfg.isr}</strong> yang sebelumnya di-stack.`, "info");
+                    } else {
+                        game.activeISR = null;
+                    }
+                }
+            }
+
+            // 4. Update Partikel & Floating Texts
+            for (let i = game.particles.length - 1; i >= 0; i--) {
+                const pt = game.particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.life -= dt;
+                if (pt.life <= 0) game.particles.splice(i, 1);
+            }
+
+            for (let i = game.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = game.floatingTexts[i];
+                ft.y -= 38 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) game.floatingTexts.splice(i, 1);
+            }
+
+            updateDOMHud();
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 50 + Math.random() * 140;
+                game.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color,
+                    size: 2.5 + Math.random() * 3.5,
+                    life: 0.45 + Math.random() * 0.35
+                });
+            }
+        }
+
+        function addFloatingText(x, y, text, color, size = 14) {
+            game.floatingTexts.push({ x, y, text, color, size, life: 1.1 });
+        }
+
+        // ==================== RENDERING CANVAS 2D REAL-TIME ====================
+        function renderCanvas() {
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.save();
+            // Efek Screen Shake ringan
+            if (game.shakeTimer > 0) {
+                const mag = game.shakeTimer * 14;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            // 1. Background Grid Cyberpunk / Command Center
+            drawGridBackground(w, h);
+
+            // Koordinat Zona Utama (Kiri: Smart Home, Tengah: Bus & APIC, Kanan: CPU & Stack)
+            const homeX = w * 0.16;
+            const apicX = w * 0.50;
+            const cpuX = w * 0.83;
+            const midY = h * 0.52;
+
+            // 2. Jalur Bus Data & Control (INTR / INTA Lines)
+            drawHardwareBuses(homeX, apicX, cpuX, midY, h);
+
+            // 3. Zona Kiri: Smart Home & Karakter Lansia + Smart Speaker
+            drawSmartHomeZone(homeX, midY, w, h);
+
+            // 4. Paket Sinyal IRQ Meluncur di Bus
+            drawFlyingPackets(homeX, apicX, midY);
+
+            // 5. Zona Tengah: Interrupt Controller (APIC) & FIFO Buffer
+            drawAPICZone(apicX, midY, w, h);
+
+            // 6. Zona Kanan: CPU Core, Registers & Hardware Stack
+            drawCPUZone(cpuX, midY, w, h);
+
+            // 7. Efek Partikel & Floating Score Text
+            drawEffects();
+
+            ctx.restore();
+        }
+
+        function drawGridBackground(w, h) {
+            ctx.strokeStyle = "rgba(30, 41, 59, 0.45)";
+            ctx.lineWidth = 1;
+            const step = 32;
+            for (let x = 0; x < w; x += step) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+            }
+            for (let y = 0; y < h; y += step) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
+
+            // Label Header 3 Zona Arsitektur
+            ctx.font = "700 11px 'JetBrains Mono', monospace";
+            ctx.fillStyle = "#64748b";
+            ctx.textAlign = "center";
+            ctx.fillText("ZONA 1: SMART HOME I/O", w * 0.16, 22);
+            ctx.fillText("ZONA 2: SYSTEM BUS & APIC", w * 0.50, 22);
+            ctx.fillText("ZONA 3: CPU CORE & STACK", w * 0.83, 22);
+        }
+
+        function drawHardwareBuses(homeX, apicX, cpuX, midY, h) {
+            // Bus I/O -> APIC (4 Jalur IRQ paralel)
+            const offsets = [-45, -15, 15, 45];
+            offsets.forEach((off, idx) => {
+                ctx.strokeStyle = IRQ_CONFIG[idx].color + "44";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(homeX + 55, midY + off);
+                ctx.lineTo(apicX - 65, midY + off);
+                ctx.stroke();
+            });
+
+            // Bus APIC -> CPU (INTR & INTA Control Lines)
+            ctx.strokeStyle = game.activeISR ? "#f59e0b" : "#06b6d4";
+            ctx.lineWidth = 4;
+            ctx.setLineDash([8, 6]);
+            ctx.lineDashOffset = -game.elapsed * 45;
+            ctx.beginPath();
+            ctx.moveTo(apicX + 65, midY - 12);
+            ctx.lineTo(cpuX - 75, midY - 12);
+            ctx.stroke();
+
+            ctx.strokeStyle = "#334155";
+            ctx.beginPath();
+            ctx.moveTo(apicX + 65, midY + 14);
+            ctx.lineTo(cpuX - 75, midY + 14);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Label Jalur INTR / INTA
+            ctx.font = "700 10px 'JetBrains Mono', monospace";
+            ctx.fillStyle = "#38bdf8";
+            ctx.textAlign = "center";
+            ctx.fillText("INTR →", (apicX + cpuX) / 2, midY - 20);
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillText("← INTA", (apicX + cpuX) / 2, midY + 28);
+
+            // Jika DMA Shield Aktif, gambar jalur bypass DMA hijau!
+            if (game.dmaActiveTimer > 0) {
+                ctx.strokeStyle = "#10b981";
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(apicX, midY + 85);
+                ctx.quadraticCurveTo((apicX + cpuX) / 2, h - 25, cpuX, midY + 85);
+                ctx.stroke();
+
+                ctx.fillStyle = "#34d399";
+                ctx.font = "800 11px 'JetBrains Mono', monospace";
+                ctx.fillText(`⚡ DMA BYPASS ACTIVE (${game.dmaActiveTimer.toFixed(1)}s)`, (apicX + cpuX) / 2, h - 18);
+            }
+        }
+
+        function drawSmartHomeZone(x, y, w, h) {
+            // Kotak Ruangan Rumah Pintar
+            const boxW = Math.min(165, w * 0.26);
+            const boxH = h * 0.72;
+            drawRoundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 16, "#0f172a", "#1e293b", 2);
+
+            // Ilustrasi Karakter Lansia / Nenek di Kursi Santai (Vector Shapes)
+            const charY = y - 10;
+            // Kursi santai
+            drawRoundRect(x - 34, charY + 8, 68, 34, 10, "#334155", "#475569", 1.5);
+            // Badan nenek
+            ctx.fillStyle = "#6366f1";
+            ctx.beginPath(); ctx.arc(x, charY + 12, 18, Math.PI, 0); ctx.fill();
+            // Kepala & Sanggul rambut putih
+            ctx.fillStyle = "#f8fafc";
+            ctx.beginPath(); ctx.arc(x, charY - 18, 8, 0, Math.PI * 2); ctx.fill(); // sanggul
+            ctx.fillStyle = "#fed7aa";
+            ctx.beginPath(); ctx.arc(x, charY - 6, 13, 0, Math.PI * 2); ctx.fill(); // wajah
+            // Kacamata kecil
+            ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1.5;
+            ctx.strokeRect(x - 8, charY - 9, 6, 4);
+            ctx.strokeRect(x + 2, charY - 9, 6, 4);
+
+            // Smart Speaker Always-On di meja samping (dengan gelombang suara)
+            const spkX = x + 36;
+            const spkY = charY + 18;
+            drawRoundRect(spkX - 10, spkY - 14, 20, 26, 6, "#1e293b", "#06b6d4", 2);
+            // Gelombang suara berdenyut
+            const waveR = 12 + Math.sin(game.elapsed * 8) * 4;
+            ctx.strokeStyle = "rgba(6, 182, 212, 0.5)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(spkX, spkY - 6, waveR, -Math.PI * 0.7, -Math.PI * 0.3); ctx.stroke();
+
+            // Balon Ucapan Dinamis di atas kepala karakter
+            if (game.activeBubble.timer > 0) {
+                const bw = Math.min(155, boxW - 10);
+                const bh = 34;
+                const bx = x - bw / 2;
+                const by = y - boxH / 2 + 12;
+                drawRoundRect(bx, by, bw, bh, 10, "#1e293b", game.activeBubble.color, 2);
+
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "700 10px 'Inter', sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText(game.activeBubble.text, x, by + 20, bw - 10);
+            }
+
+            // Ikon Perangkat IoT bawah (Sensor Suhu & Cloud Router)
+            ctx.font = "600 10px 'JetBrains Mono', monospace";
+            ctx.fillStyle = "#94a3b8";
+            ctx.textAlign = "center";
+            ctx.fillText("🎙️ Mic Always-On • 🌡️ • ☁️", x, y + boxH / 2 - 14);
+        }
+
+        function drawFlyingPackets(homeX, apicX, midY) {
+            const offsets = [-45, -15, 15, 45];
+            game.packets.forEach(p => {
+                const startX = homeX + 55;
+                const endX = apicX - 65;
+                const px = startX + (endX - startX) * p.progress;
+                const py = midY + offsets[p.level];
+
+                // Glow lingkaran paket sinyal
+                ctx.fillStyle = p.cfg.color;
+                ctx.shadowColor = p.cfg.color;
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(px, py, p.level === 0 ? 11 : 8.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "800 9px 'JetBrains Mono', monospace";
+                ctx.textAlign = "center";
+                ctx.fillText(p.level, px, py + 3);
+            });
+        }
+
+        function drawAPICZone(x, y, w, h) {
+            const boxW = Math.min(150, w * 0.24);
+            const boxH = h * 0.72;
+            drawRoundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 16, "#0f172a", "#f59e0b", 2);
+
+            ctx.fillStyle = "#fbbf24";
+            ctx.font = "800 12px 'JetBrains Mono', monospace";
+            ctx.textAlign = "center";
+            ctx.fillText("APIC / IVT", x, y - boxH / 2 + 22);
+
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "600 9px 'JetBrains Mono', monospace";
+            ctx.fillText(`FIFO Queue (${game.queue.length}/6)`, x, y - boxH / 2 + 36);
+
+            // Gambar blok antrian IRQ secara visual di dalam APIC
+            const startY = y - boxH / 2 + 48;
+            const slotH = 28;
+            if (game.queue.length === 0) {
+                ctx.fillStyle = "#475569";
+                ctx.font = "600 10px 'Inter', sans-serif";
+                ctx.fillText("Antrian Kosong", x, y + 5);
+            } else {
+                game.queue.slice(0, 5).forEach((item, idx) => {
+                    const sy = startY + idx * (slotH + 6);
+                    const sw = boxW - 20;
+                    const fillRatio = Math.min(1, item.waitTime / item.cfg.maxBufferTime);
+
+                    drawRoundRect(x - sw / 2, sy, sw, slotH, 8, "#1e293b", item.cfg.color, 1.5);
+                    // Progress bar waktu tunggu (buffer fill)
+                    ctx.fillStyle = item.cfg.color + "55";
+                    ctx.fillRect(x - sw / 2 + 2, sy + 2, (sw - 4) * fillRatio, slotH - 4);
+
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "800 10px 'JetBrains Mono', monospace";
+                    ctx.textAlign = "left";
+                    ctx.fillText(`${item.cfg.code}`, x - sw / 2 + 8, sy + 17);
+
+                    ctx.textAlign = "right";
+                    ctx.fillStyle = fillRatio > 0.75 ? "#fda4af" : "#cbd5e1";
+                    ctx.fillText(`${Math.round(fillRatio * 100)}%`, x + sw / 2 - 8, sy + 17);
+                });
+            }
+        }
+
+        function drawCPUZone(x, y, w, h) {
+            const boxW = Math.min(175, w * 0.27);
+            const boxH = h * 0.72;
+            const borderColor = game.activeISR ? game.activeISR.cfg.color : "#10b981";
+
+            drawRoundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 16, "#0f172a", borderColor, 2.5);
+
+            // Header CPU Core
+            ctx.fillStyle = borderColor;
+            ctx.font = "800 12px 'JetBrains Mono', monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(game.activeISR ? `CPU: ${game.activeISR.cfg.code}` : "CPU: IDLE / READY", x, y - boxH / 2 + 22);
+
+            // Program Counter Register
+            ctx.fillStyle = "#38bdf8";
+            ctx.font = "600 10px 'JetBrains Mono', monospace";
+            ctx.fillText(`PC: 0x${game.pcRegister.toString(16).toUpperCase().padStart(6, '0')}`, x, y - boxH / 2 + 37);
+
+            // Kotak ALU / Eksekusi ISR Aktif
+            const aluW = boxW - 22;
+            const aluH = 54;
+            const aluY = y - boxH / 2 + 48;
+            drawRoundRect(x - aluW / 2, aluY, aluW, aluH, 10, "#1e293b", borderColor, 1.5);
+
+            if (game.activeISR) {
+                const pct = Math.max(0, 1 - (game.activeISR.remainingExec / game.activeISR.cfg.execDuration));
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "700 10px 'JetBrains Mono', monospace";
+                ctx.fillText(game.activeISR.cfg.isr, x, aluY + 20, aluW - 10);
+
+                // Bar Progress ISR
+                ctx.fillStyle = "#0f172a";
+                ctx.fillRect(x - aluW / 2 + 8, aluY + 30, aluW - 16, 10);
+                ctx.fillStyle = borderColor;
+                ctx.fillRect(x - aluW / 2 + 8, aluY + 30, (aluW - 16) * pct, 10);
+            } else {
+                ctx.fillStyle = "#34d399";
+                ctx.font = "700 10px 'JetBrains Mono', monospace";
+                ctx.fillText("Main_Idle_Loop()", x, aluY + 24);
+                ctx.fillStyle = "#64748b";
+                ctx.font = "500 9px 'Inter', sans-serif";
+                ctx.fillText("Menunggu INTR...", x, aluY + 39);
+            }
+
+            // Hardware Stack Visualization (Context Save Blocks)
+            const stackTop = aluY + aluH + 14;
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "700 9px 'JetBrains Mono', monospace";
+            ctx.fillText(`HARDWARE STACK (${game.stack.length})`, x, stackTop);
+
+            const maxShow = 3;
+            const visibleStack = game.stack.slice(-maxShow);
+            visibleStack.forEach((st, idx) => {
+                const sy = stackTop + 8 + idx * 22;
+                const sw = boxW - 26;
+                drawRoundRect(x - sw / 2, sy, sw, 18, 5, "#3b0764", "#a855f7", 1);
+                ctx.fillStyle = "#e9d5ff";
+                ctx.font = "600 9px 'JetBrains Mono', monospace";
+                ctx.fillText(st.isMain ? "SAVED: MainLoop" : `SAVED: ${st.cfg.code}`, x, sy + 12);
+            });
+        }
+
+        function drawEffects() {
+            // Partikel
+            game.particles.forEach(pt => {
+                ctx.globalAlpha = Math.max(0, pt.life * 1.4);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Floating Score & Feedback Texts
+            game.floatingTexts.forEach(ft => {
+                ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+                ctx.font = `900 ${ft.size}px 'Inter', sans-serif`;
+                ctx.textAlign = "center";
+                ctx.fillStyle = "#000000";
+                ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        function drawRoundRect(x, y, w, h, r, fill, stroke, lineWidth = 1) {
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, r);
+            if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+            if (stroke) { ctx.lineWidth = lineWidth; ctx.strokeStyle = stroke; ctx.stroke(); }
+        }
+
+        // ==================== UPDATE DOM HUD & TOMBOL ====================
+        function updateDOMHud() {
+            document.getElementById('hud-timer').textContent = game.mode === 'arcade' ? `${Math.ceil(game.timeLeft)}s` : 'DEMO';
+            document.getElementById('hud-score').textContent = game.score.toLocaleString('id-ID');
+            document.getElementById('hud-combo').textContent = `x${game.combo}`;
+
+            // Wave Indicator
+            const waveEl = document.getElementById('hud-wave');
+            if (game.mode === 'demo') {
+                waveEl.textContent = "MODE PRESENTASI";
+            } else if (game.elapsed >= 40) {
+                waveEl.textContent = "WAVE 3: Badai Darurat!";
+                waveEl.className = "text-xs font-mono font-bold text-rose-400 animate-pulse";
+            } else if (game.elapsed >= 20) {
+                waveEl.textContent = "WAVE 2: Aktivitas Sibuk";
+                waveEl.className = "text-xs font-mono font-bold text-amber-400";
+            } else {
+                waveEl.textContent = "WAVE 1: Pagi Tenang";
+                waveEl.className = "text-xs font-mono font-bold text-emerald-400";
+            }
+
+            // Health Bar
+            document.getElementById('hud-health-text').textContent = `${game.health}%`;
+            const hBar = document.getElementById('hud-health-bar');
+            hBar.style.width = `${game.health}%`;
+            hBar.className = `h-full transition-all duration-200 ${game.health > 50 ? 'bg-gradient-to-r from-emerald-500 to-cyan-400' : 'bg-rose-500'}`;
+
+            // DMA Charge & Button
+            const dmaPct = Math.round(game.dmaCharge);
+            document.getElementById('dma-pct-text').textContent = game.dmaActiveTimer > 0 ? 'ACTIVE!' : `${dmaPct}%`;
+            document.getElementById('dma-charge-bar').style.width = `${game.dmaActiveTimer > 0 ? 100 : dmaPct}%`;
+
+            const btnDma = document.getElementById('btn-dma');
+            if (dmaPct >= 100) {
+                btnDma.disabled = false;
+                btnDma.className = "px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-mono font-black text-[11px] border border-emerald-300 dma-ready cursor-pointer shrink-0";
+            } else {
+                btnDma.disabled = true;
+                btnDma.className = "px-3 py-2 rounded-xl bg-slate-800 text-slate-500 font-mono font-extrabold text-[11px] border border-slate-700 shrink-0";
+            }
+
+            // Update 4 Tombol IRQ Arcade
+            for (let lvl = 0; lvl < 4; lvl++) {
+                const items = game.queue.filter(q => q.level === lvl);
+                const badge = document.getElementById(`badge-count-${lvl}`);
+                const bar = document.getElementById(`btn-bar-${lvl}`);
+                const btn = document.getElementById(`btn-irq-${lvl}`);
+
+                badge.textContent = `${items.length} Antre`;
+
+                if (items.length > 0) {
+                    const maxFill = Math.min(100, Math.round((items[0].waitTime / items[0].cfg.maxBufferTime) * 100));
+                    bar.style.width = `${maxFill}%`;
+                    if (lvl === 0) btn.classList.add('btn-irq0-alert');
+                } else {
+                    bar.style.width = '0%';
+                    if (lvl === 0) btn.classList.remove('btn-irq0-alert');
+                }
+            }
+        }
+
+        // ==================== DASHBOARD ANALITIK AKHIR PERMAINAN ====================
+        function finishAndShowAnalytics() {
+            game.active = false;
+
+            const duration = Math.max(1, game.elapsed);
+            const avgLatMs = game.latencies.length > 0
+                ? (game.latencies.reduce((a, b) => a + b, 0) / game.latencies.length) * 0.004
+                : 3.2;
+
+            const throughput = (game.totalHandled / duration).toFixed(2);
+            const pollingBaselineMs = 42.0;
+            const speedup = Math.max(1.5, (pollingBaselineMs / Math.max(1.8, avgLatMs))).toFixed(1);
+            const cpuEff = Math.min(98, Math.max(72, Math.round(96 - game.priorityErrors * 3 - game.bufferOverflows * 2)));
+
+            // Grade S, A, B, C
+            let grade = 'B';
+            let gradeColor = 'from-cyan-400 to-blue-500';
+            if (game.score >= 3000 && game.priorityErrors <= 1 && game.bufferOverflows === 0) {
+                grade = 'S'; gradeColor = 'from-amber-400 to-orange-500';
+            } else if (game.score >= 1800 && game.health >= 60) {
+                grade = 'A'; gradeColor = 'from-emerald-400 to-teal-500';
+            } else if (game.health < 40) {
+                grade = 'C'; gradeColor = 'from-rose-400 to-red-600';
+            }
+
+            const badgeEl = document.getElementById('final-grade-badge');
+            badgeEl.textContent = grade;
+            badgeEl.className = `w-12 h-12 rounded-xl bg-gradient-to-br ${gradeColor} text-slate-950 font-black text-2xl flex items-center justify-center shadow-lg`;
+
+            document.getElementById('final-score-label').textContent = `Skor: ${game.score.toLocaleString('id-ID')} (Max Combo x${game.maxCombo})`;
+            document.getElementById('m-latency').textContent = `${avgLatMs.toFixed(2)} ms`;
+            document.getElementById('m-throughput').textContent = `${throughput} IRQ/s`;
+            document.getElementById('m-total-isr').textContent = `${game.totalHandled} ISR selesai dieksekusi`;
+            document.getElementById('m-speedup').textContent = `${speedup}x Cepat`;
+            document.getElementById('m-cpu-eff').textContent = `${cpuEff}%`;
+            document.getElementById('m-nested').textContent = `${game.nestedCount} Nested IRQ`;
+            document.getElementById('m-inversion').textContent = `${game.priorityErrors} Priority Inversion`;
+
+            const sdgSuccess = game.emergencySaved >= game.emergencyTotal && game.emergencyTotal > 0;
+            const sdgEl = document.getElementById('m-sdg3');
+            sdgEl.textContent = game.emergencyTotal === 0 ? "SIAGA" : (sdgSuccess ? "BERHASIL 100%" : "TERLAMBAT");
+            sdgEl.className = `text-xl font-mono font-black mt-1 ${sdgSuccess || game.emergencyTotal === 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('m-sdg3-detail').textContent = `${game.emergencySaved}/${game.emergencyTotal} panggilan darurat lansia aman`;
+
+            document.getElementById('m-conclusion').innerHTML =
+                `Arsitektur <strong>Interrupt-Driven I/O</strong> pada Asisten Suara Pintar mencatat rata-rata latensi respons sebesar <strong>${avgLatMs.toFixed(2)} ms</strong> dengan percepatan <strong>${speedup}x</strong> dibandingkan metode <em>Polling</em> tradisional. Melalui mekanisme <strong>Priority Arbitration</strong> dan <strong>Nested Interrupt</strong> (${game.nestedCount} kali <em>context switch</em> tersimpan di Hardware Stack), sistem mampu mempertahankan efisiensi CPU sebesar <strong>${cpuEff}%</strong> sekaligus memprioritaskan keselamatan lansia (<strong>SDG 3</strong>).`;
+
+            switchAnalyticsTab('metrics');
+            document.getElementById('modal-analytics').classList.remove('hidden');
+        }
+
+        function switchAnalyticsTab(tab) {
+            const btnM = document.getElementById('tab-btn-metrics');
+            const btnT = document.getElementById('tab-btn-theory');
+            const contentM = document.getElementById('tab-content-metrics');
+            const contentT = document.getElementById('tab-content-theory');
+
+            if (tab === 'metrics') {
+                btnM.className = "px-4 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs sm:text-sm transition";
+                btnT.className = "px-4 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white font-bold text-xs sm:text-sm transition";
+                contentM.classList.remove('hidden');
+                contentT.classList.add('hidden');
+            } else {
+                btnT.className = "px-4 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs sm:text-sm transition";
+                btnM.className = "px-4 py-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white font-bold text-xs sm:text-sm transition";
+                contentT.classList.remove('hidden');
+                contentM.classList.add('hidden');
+            }
+        }
+
+        function openPollingModal() {
+            document.getElementById('modal-polling').classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        // ==================== MAIN ANIMATION LOOP ====================
+        function mainLoop(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
+            lastTimestamp = timestamp;
+
+            updateGame(dt);
+            renderCanvas();
+
+            requestAnimationFrame(mainLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
