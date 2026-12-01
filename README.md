@@ -14,7 +14,7 @@ Topik: interrupt-driven I/O pada mikrofon *always-on*, prioritas interupsi (nest
 
 ## Cara menjalankan
 
-- **Online:** buka https://alyazkiya.github.io/oak_kelompok_3/
+- **Online:** buka [https://alyazkiya.github.io/oak_kelompok_3/](https://github.com/alyazkiya/oak_kelompok_3)
 - **Lokal:** unduh `index.html`, lalu klik dua kali agar terbuka di browser (Chrome, Edge, atau Firefox). Game memuat Tailwind dan font dari internet, jadi sambungkan internet agar tampilan lengkap.
 
 ## Cara bermain
